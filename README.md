@@ -4,9 +4,17 @@ PC に繋がっている USB 機器の状態を一覧表示し、認識されて
 
 ## 起動
 
-- EXE: [Releases](https://github.com/tetsubs1983/USBDoctor/releases/latest) から `USBDoctor.exe` をダウンロードしてそのまま実行（インストール不要、Windows 10/11 64bit）
+[Releases](https://github.com/tetsubs1983/USBDoctor/releases/latest) から、どちらかをダウンロードします（Windows 10/11 64bit）。
+
+- **インストーラー版**: `USBDoctor-Setup-<版>.exe` を実行すると `C:\Program Files\USB Doctor` にインストールされ、
+  スタートメニュー（任意でデスクトップ）にショートカットができます。「設定 → アプリ」からアンインストールできます
+- **ポータブル版**: `USBDoctor.exe` をそのまま実行（インストール不要）
 - ソースから: `python usb_doctor.py`（Python 3.12 以降、`pip install pillow`）
 - EXE のビルド: `pip install pyinstaller pillow` のあと `.\build.ps1`
+- インストーラーのビルド: [Inno Setup 6](https://jrsoftware.org/isinfo.php) を入れて `.\build_installer.ps1`
+  （EXE のビルドも続けて行います。`-SkipExe` で EXE のビルドを省略）
+
+アンインストールしても、学習したポート配置（`%APPDATA%\USBDoctor`）とドライバーのバックアップ（ドキュメント\USBDoctor）は残ります。
 - コマンドライン表示: `python usb_doctor.py --list`（`--all` で未接続機器も）、`--report` でレポートを出力
 
 修復操作には管理者権限が必要です。画面右上の「管理者として再起動」から昇格できます。
