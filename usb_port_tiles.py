@@ -35,6 +35,7 @@ class PortTileView:
         self.busy = False
         self.pending = False
         self.scroll_to_sel = False
+        self.pending_focus = None   # 読み込み後に選ぶ機器 (起動時の問題機器など)
         self.var_empty = tk.BooleanVar(value=False)
         self.var_internal = tk.BooleanVar(value=False)
         self.f_name = tkfont.Font(family=FONT, size=10, weight="bold")
@@ -54,7 +55,7 @@ class PortTileView:
         ttk.Checkbutton(bar, text="空いている端子", variable=self.var_empty, command=self.draw).pack(side="left", padx=(14, 0))
         ttk.Checkbutton(bar, text="内部接続", variable=self.var_internal, command=self.draw).pack(side="left", padx=(8, 0))
         ttk.Button(bar, text="🗺 画像で配置・名前付け…", command=self._open_map).pack(side="right")
-        leg = tk.Canvas(bar, height=int(18 * self.k), width=int(230 * self.k), highlightthickness=0,
+        leg = tk.Canvas(bar, height=int(18 * self.k), width=int(250 * self.k), highlightthickness=0,
                         bg="SystemButtonFace")
         leg.pack(side="right", padx=8)
         self._legend(leg)
@@ -130,6 +131,9 @@ class PortTileView:
                 self.sel_conn = None
             if self.sel_dev and self.sel_dev not in self.app.devices:
                 self.sel_dev = None
+            if self.pending_focus is not None and conns:
+                d, self.pending_focus = self.pending_focus, None
+                self.focus_device(d)
             self.draw()
             if self.app.var_view.get() == "port":
                 self.app.show_detail()

@@ -21,7 +21,7 @@ import usb_repair as ur
 import usb_vendors as uv
 
 APP = "USB Doctor"
-VERSION = "2.2.0"
+VERSION = "2.3.0"
 
 
 def load_devices(include_phantom: bool = True) -> dict[str, uc.UsbDevice]:
@@ -73,7 +73,7 @@ class App:
         self.var_children = tk.BooleanVar(value=False)
         self.var_search = tk.StringVar()
         self.var_cat = tk.StringVar(value="すべて")
-        self.var_view = tk.StringVar(value="list")
+        self.var_view = tk.StringVar(value="port")
 
         self._style()
         self._build()
@@ -123,9 +123,13 @@ class App:
         ttk.Radiobutton(vf, text="🔌 ポート図", value="port", variable=self.var_view, style="Toolbutton",
                         command=self.switch_view).pack(side="left")
         ttk.Checkbutton(bar, text="自動更新", variable=self.var_auto).pack(side="left", padx=(10, 0))
-        ttk.Checkbutton(bar, text="問題のある機器のみ", variable=self.var_problem, command=self.rebuild).pack(side="left", padx=(10, 0))
-        ttk.Checkbutton(bar, text="未接続（過去に繋いだ機器）も表示", variable=self.var_phantom, command=self.rebuild).pack(side="left", padx=(10, 0))
-        ttk.Checkbutton(bar, text="サブデバイスも表示", variable=self.var_children, command=self.rebuild).pack(side="left", padx=(10, 0))
+        self.list_opts_anchor = ttk.Checkbutton(bar, text="問題のある機器のみ", variable=self.var_problem,
+                                                command=self.rebuild)
+        self.list_opts_anchor.pack(side="left", padx=(10, 0))
+        self.list_opts = ttk.Frame(bar)   # 一覧表示のときだけ出す設定
+        self.list_opts.pack(side="left")
+        ttk.Checkbutton(self.list_opts, text="未接続も表示", variable=self.var_phantom, command=self.rebuild).pack(side="left", padx=(10, 0))
+        ttk.Checkbutton(self.list_opts, text="サブデバイスも表示", variable=self.var_children, command=self.rebuild).pack(side="left", padx=(10, 0))
         ttk.Label(bar, text="種類:").pack(side="left", padx=(18, 4))
         self.cmb_cat = ttk.Combobox(bar, textvariable=self.var_cat, width=14, state="readonly", values=["すべて"])
         self.cmb_cat.pack(side="left")
@@ -192,48 +196,44 @@ class App:
 
         acts = ttk.Frame(lower, padding=(0, 6, 0, 4))
         acts.pack(fill="x")
-        g1 = ttk.LabelFrame(acts, text="選択した機器", padding=6)
-        g1.pack(side="left", fill="y")
         self.sel_buttons = []
-        rows = (
-            (("🔧 自動修復", self.act_repair_selected, "Accent.TButton"),
-             ("🧩 ドライバー管理", self.act_drivers, "Accent.TButton"),
-             ("📜 履歴から診断", self.act_history, None),
-             ("再起動", self.act_restart, None),
-             ("無効→有効", self.act_cycle, None)),
-            (("ポートをリセット", self.act_cycle_port, None),
-             ("削除して再検出", self.act_reinstall, None),
-             ("接続先ハブを再起動", self.act_parent, None),
-             ("省電力で切らない", self.act_power_off, None),
-             ("省電力を元に戻す", self.act_power_on, None)),
-        )
-        for r, row in enumerate(rows):
-            for c, (text, cmd, style) in enumerate(row):
-                b = ttk.Button(g1, text=text, command=cmd, style=style) if style else ttk.Button(g1, text=text, command=cmd)
-                b.grid(row=r, column=c, padx=2, pady=1, sticky="ew")
-                self.sel_buttons.append(b)
 
-        g3 = ttk.Frame(acts)
-        g3.pack(side="right", anchor="s")
-        ttk.Button(g3, text="製品名データを更新", command=self.update_ids).pack(side="left", padx=2)
-        ttk.Button(g3, text="レポート保存", command=self.save_report).pack(side="left", padx=2)
-        ttk.Button(g3, text="ログ消去", command=lambda: self._set_text(self.log, "")).pack(side="left", padx=2)
-
-        acts2 = ttk.Frame(lower, padding=(0, 0, 0, 4))
-        acts2.pack(fill="x")
-        g2 = ttk.LabelFrame(acts2, text="PC 全体", padding=6)
-        g2.pack(side="left", fill="y")
-        for text, cmd, style in (
-            ("🩺 問題のある機器をまとめて修復", self.act_repair_all, "Accent.TButton"),
-            ("ハードウェア再スキャン", self.act_rescan, None),
-            ("🗺 ポート配置図", self.act_portmap, "Accent.TButton"),
-            ("🌐 ドライバー更新を確認", self.act_wu_all, None),
-            ("未接続機器の登録を整理", self.act_clean, None),
-            ("省電力設定 (セレクティブサスペンド)", self.act_suspend, None),
-        ):
-            b = ttk.Button(g2, text=text, command=cmd, style=style) if style else ttk.Button(g2, text=text, command=cmd)
+        def btn(parent, text, cmd, accent=False):
+            b = ttk.Button(parent, text=text, command=cmd, style="Accent.TButton") if accent else \
+                ttk.Button(parent, text=text, command=cmd)
             b.pack(side="left", padx=2)
             self.sel_buttons.append(b)
+            return b
+
+        def menubtn(parent, text, menu):
+            b = ttk.Menubutton(parent, text=text, menu=menu)
+            b.pack(side="left", padx=2)
+            self.sel_buttons.append(b)
+            return b
+
+        g1 = ttk.LabelFrame(acts, text="選択した機器", padding=6)
+        g1.pack(side="left", fill="y")
+        btn(g1, "🔧 自動修復", self.act_repair_selected, True)
+        btn(g1, "🧩 ドライバー管理", self.act_drivers)
+        btn(g1, "📜 履歴から診断", self.act_history)
+        self.menu_ops = tk.Menu(self.root, tearoff=0)
+        self._fill_device_ops(self.menu_ops)
+        menubtn(g1, "その他の操作", self.menu_ops)
+
+        g2 = ttk.LabelFrame(acts, text="PC 全体", padding=6)
+        g2.pack(side="left", fill="y", padx=(10, 0))
+        btn(g2, "🩺 問題のある機器をまとめて修復", self.act_repair_all, True)
+        btn(g2, "ハードウェア再スキャン", self.act_rescan)
+        tools = tk.Menu(self.root, tearoff=0)
+        tools.add_command(label="🌐 ドライバー更新を確認（Windows Update）", command=self.act_wu_all)
+        tools.add_command(label="未接続機器の登録を整理", command=self.act_clean)
+        tools.add_command(label="省電力設定（セレクティブサスペンド）", command=self.act_suspend)
+        tools.add_separator()
+        tools.add_command(label="製品名データを更新", command=self.update_ids)
+        tools.add_command(label="レポートを保存…", command=self.save_report)
+        tools.add_separator()
+        tools.add_command(label="ログを消去", command=lambda: self._set_text(self.log, ""))
+        menubtn(g2, "ツール", tools)
 
         lf = ttk.Frame(lower)
         lf.pack(fill="both", expand=True, pady=(0, 10))
@@ -245,20 +245,28 @@ class App:
         ls.pack(side="right", fill="y")
 
         self.menu = tk.Menu(self.root, tearoff=0)
-        self.menu.add_command(label="自動修復", command=self.act_repair_selected)
-        self.menu.add_command(label="ドライバー管理…", command=self.act_drivers)
-        self.menu.add_command(label="履歴から診断", command=self.act_history)
-        self.menu.add_command(label="ポート配置図でこの機器の端子を表示", command=lambda: self.act_portmap(self._sel_dev()))
+        self.menu.add_command(label="🔧 自動修復", command=self.act_repair_selected)
+        self.menu.add_command(label="🧩 ドライバー管理…", command=self.act_drivers)
+        self.menu.add_command(label="📜 履歴から診断", command=self.act_history)
         self.menu.add_separator()
-        self.menu.add_command(label="再起動", command=self.act_restart)
-        self.menu.add_command(label="ポートをリセット", command=self.act_cycle_port)
-        self.menu.add_command(label="無効→有効", command=self.act_cycle)
-        self.menu.add_command(label="削除して再検出", command=self.act_reinstall)
-        self.menu.add_command(label="接続先ハブを再起動", command=self.act_parent)
-        self.menu.add_command(label="省電力で切らない", command=self.act_power_off)
-        self.menu.add_separator()
-        self.menu.add_command(label="インスタンス ID をコピー", command=lambda: self._copy("id"))
-        self.menu.add_command(label="詳細をコピー", command=lambda: self._copy("detail"))
+        self._fill_device_ops(self.menu)
+
+        # 起動時はポート図を表示
+        self.switch_view()
+
+    def _fill_device_ops(self, m: tk.Menu):
+        m.add_command(label="再起動", command=self.act_restart)
+        m.add_command(label="ポートをリセット（抜き差しと同じ）", command=self.act_cycle_port)
+        m.add_command(label="無効→有効", command=self.act_cycle)
+        m.add_command(label="削除して再検出", command=self.act_reinstall)
+        m.add_command(label="接続先ハブを再起動", command=self.act_parent)
+        m.add_separator()
+        m.add_command(label="省電力で切らないようにする", command=self.act_power_off)
+        m.add_command(label="省電力の設定を元に戻す", command=self.act_power_on)
+        m.add_separator()
+        m.add_command(label="🗺 画像上でこの機器の端子を表示", command=lambda: self.act_portmap(self._sel_dev()))
+        m.add_command(label="インスタンス ID をコピー", command=lambda: self._copy("id"))
+        m.add_command(label="詳細をコピー", command=lambda: self._copy("detail"))
 
     # ------------------------------------------------------------ data
     def refresh(self, quiet: bool = False):
@@ -311,6 +319,7 @@ class App:
         if first:
             bad = [k for k, d in devs.items() if d.has_problem and self.tree.exists(k)]
             if bad:
+                self.ports.pending_focus = devs[bad[0]]
                 self.tree.selection_set(bad[0])
                 self.tree.see(bad[0])
 
@@ -416,6 +425,7 @@ class App:
     def switch_view(self):
         if self.var_view.get() == "port":
             d = self.selected_in_list()
+            self.list_opts.pack_forget()
             self.list_frame.pack_forget()
             self.ports.frame.pack(fill="both", expand=True)
             self.ports.update(self.devices)
@@ -423,6 +433,7 @@ class App:
         else:
             dev = self.ports.sel_dev
             self.ports.frame.pack_forget()
+            self.list_opts.pack(side="left", after=self.list_opts_anchor)
             self.list_frame.pack(fill="both", expand=True)
             if dev and self.tree.exists(dev):
                 self.tree.selection_set(dev)
@@ -487,8 +498,8 @@ class App:
             t.insert("end", "左の一覧から機器を選択すると詳細が表示されます。\n\n", "k")
             t.insert("end", "使い方\n", "h")
             t.insert("end", "・赤い行が「認識に問題がある機器」です。\n"
-                            "・選択して「🔧 自動修復」を押すと、再起動 → ドライバー再読み込み → "
-                            "接続先ハブの再起動 の順に試し、直った時点で止めます。\n"
+                            "・選択して「🔧 自動修復」を押すと、症状に合った方法を影響の小さい順に試し、直った時点で止めます。\n"
+                            "・再起動やポートのリセットなど個別の操作は「その他の操作」または右クリックから選べます。\n"
                             "・挿しているのに一覧に出てこない場合は「ハードウェア再スキャン」、"
                             "それでも出なければ「未接続も表示」をオンにして古い登録を確認・整理してください。\n")
             t.configure(state="disabled")
