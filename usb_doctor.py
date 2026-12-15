@@ -15,12 +15,13 @@ import usb_core as uc
 import usb_diag as udg
 import usb_driver_window as udw
 import usb_info as ui
+import usb_port_tiles as upt
 import usb_port_window as upw
 import usb_repair as ur
 import usb_vendors as uv
 
 APP = "USB Doctor"
-VERSION = "2.1.0"
+VERSION = "2.2.0"
 
 
 def load_devices(include_phantom: bool = True) -> dict[str, uc.UsbDevice]:
@@ -72,6 +73,7 @@ class App:
         self.var_children = tk.BooleanVar(value=False)
         self.var_search = tk.StringVar()
         self.var_cat = tk.StringVar(value="すべて")
+        self.var_view = tk.StringVar(value="list")
 
         self._style()
         self._build()
@@ -114,6 +116,12 @@ class App:
         bar = ttk.Frame(r, padding=(12, 2, 12, 6))
         bar.pack(fill="x")
         ttk.Button(bar, text="⟳ 更新", command=self.refresh).pack(side="left")
+        vf = ttk.Frame(bar)
+        vf.pack(side="left", padx=(12, 4))
+        ttk.Radiobutton(vf, text="☰ 一覧", value="list", variable=self.var_view, style="Toolbutton",
+                        command=self.switch_view).pack(side="left")
+        ttk.Radiobutton(vf, text="🔌 ポート図", value="port", variable=self.var_view, style="Toolbutton",
+                        command=self.switch_view).pack(side="left")
         ttk.Checkbutton(bar, text="自動更新", variable=self.var_auto).pack(side="left", padx=(10, 0))
         ttk.Checkbutton(bar, text="問題のある機器のみ", variable=self.var_problem, command=self.rebuild).pack(side="left", padx=(10, 0))
         ttk.Checkbutton(bar, text="未接続（過去に繋いだ機器）も表示", variable=self.var_phantom, command=self.rebuild).pack(side="left", padx=(10, 0))
@@ -133,7 +141,11 @@ class App:
         upper = ttk.PanedWindow(main, orient="horizontal")
         main.add(upper, weight=4)
 
-        tf = ttk.Frame(upper)
+        self.left = ttk.Frame(upper)
+        upper.add(self.left, weight=3)
+        tf = ttk.Frame(self.left)
+        self.list_frame = tf
+        tf.pack(fill="both", expand=True)
         cols = ("state", "cat", "vendor", "speed", "vidpid", "loc", "arrival")
         self.tree = ttk.Treeview(tf, columns=cols, selectmode="browse")
         self.tree.heading("#0", text="デバイス")
@@ -156,7 +168,7 @@ class App:
         self.tree.bind("<<TreeviewOpen>>", lambda e: self.opened.add(self.tree.focus()))
         self.tree.bind("<<TreeviewClose>>", lambda e: self.opened.discard(self.tree.focus()))
         self.tree.bind("<Button-3>", self._context)
-        upper.add(tf, weight=3)
+        self.ports = upt.PortTileView(self.left, self)
 
         df = ttk.Frame(upper)
         ttk.Label(df, text="詳細情報", font=("Yu Gothic UI", 10, "bold")).pack(anchor="w")
@@ -294,6 +306,8 @@ class App:
         except Exception:
             pass
         self.rebuild()
+        if self.var_view.get() == "port":
+            self.ports.update(devs)
         if first:
             bad = [k for k, d in devs.items() if d.has_problem and self.tree.exists(k)]
             if bad:
@@ -395,6 +409,24 @@ class App:
             tree.selection_set(sel)
             tree.see(sel)
         self._update_summary()
+        if self.var_view.get() == "port":
+            self.ports.draw()
+        self.show_detail()
+
+    def switch_view(self):
+        if self.var_view.get() == "port":
+            d = self.selected_in_list()
+            self.list_frame.pack_forget()
+            self.ports.frame.pack(fill="both", expand=True)
+            self.ports.update(self.devices)
+            self.ports.focus_device(d)
+        else:
+            dev = self.ports.sel_dev
+            self.ports.frame.pack_forget()
+            self.list_frame.pack(fill="both", expand=True)
+            if dev and self.tree.exists(dev):
+                self.tree.selection_set(dev)
+                self.tree.see(dev)
         self.show_detail()
 
     @staticmethod
@@ -432,6 +464,11 @@ class App:
             self.lbl_bad.configure(text="✔ すべて正常", style="Good.TLabel")
 
     def selected(self) -> uc.UsbDevice | None:
+        if self.var_view.get() == "port":
+            return self.devices.get(self.ports.sel_dev) if self.ports.sel_dev else None
+        return self.selected_in_list()
+
+    def selected_in_list(self) -> uc.UsbDevice | None:
         s = self.tree.selection()
         if not s:
             return None
@@ -442,6 +479,10 @@ class App:
         t = self.detail
         t.configure(state="normal")
         t.delete("1.0", "end")
+        if not d and self.var_view.get() == "port":
+            self.ports.render_detail(t)
+            t.configure(state="disabled")
+            return
         if not d:
             t.insert("end", "左の一覧から機器を選択すると詳細が表示されます。\n\n", "k")
             t.insert("end", "使い方\n", "h")
@@ -452,6 +493,11 @@ class App:
                             "それでも出なければ「未接続も表示」をオンにして古い登録を確認・整理してください。\n")
             t.configure(state="disabled")
             return
+        if self.var_view.get() == "port":
+            c = self.ports.selected_conn()
+            if c:
+                t.insert("end", f"🔌 端子 #{c.number}" + (f"「{c.label}」" if c.label else "") +
+                         f"（{c.kind}）につながっている機器 — タイルの見出しを押すと端子全体の状態に戻ります\n", "k")
         t.insert("end", d.display_name + "\n", "h")
         icon = ucl.ICONS.get(d.category, "●")
         t.insert("end", f"{icon} {d.category}", "cat")
